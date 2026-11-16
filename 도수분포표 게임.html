@@ -1,0 +1,412 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>틀린자료 찾기(도수분포표)</title>
+<style>
+  :root{
+    --bg:#eef3fb; --card:#ffffff; --ink:#1f2a44; --muted:#6b7794;
+    --primary:#3b6fe0; --primary-d:#2c58bb; --good:#1faa62; --bad:#e0483b;
+    --line:#c9d3e8; --leaf:#f3f6fd; --gold:#f5a623; --head:#e4ecfb;
+  }
+  *{box-sizing:border-box}
+  body{
+    margin:0; background:var(--bg); color:var(--ink);
+    font-family:"Noto Sans KR","Apple SD Gothic Neo","Malgun Gothic",system-ui,sans-serif;
+    min-height:100vh;
+  }
+  header{
+    display:flex; align-items:center; justify-content:space-between; gap:12px;
+    padding:14px 20px; background:var(--card); box-shadow:0 2px 8px rgba(30,50,100,.08);
+    flex-wrap:wrap;
+  }
+  header h1{margin:0; font-size:clamp(18px,3.2vw,26px)}
+  .best{
+    background:#fff6e0; border:2px solid var(--gold); color:#8a5a00;
+    padding:6px 14px; border-radius:999px; font-weight:700; white-space:nowrap;
+  }
+  main{max-width:860px; margin:0 auto; padding:18px 14px 40px}
+  .card{background:var(--card); border-radius:18px; padding:20px; box-shadow:0 4px 16px rgba(30,50,100,.08)}
+  .hidden{display:none !important}
+
+  .center{text-align:center}
+  .center h2{margin:6px 0 12px}
+  .rules{text-align:left; display:inline-block; line-height:1.9; margin:6px 0 18px}
+  .rules b{color:var(--primary-d)}
+  button.big{
+    font:inherit; font-weight:700; font-size:18px; color:#fff; background:var(--primary);
+    border:0; border-radius:14px; padding:12px 34px; cursor:pointer;
+  }
+  button.big:hover{background:var(--primary-d)}
+
+  .hud{display:grid; grid-template-columns:1fr; gap:10px; margin-bottom:14px}
+  .hud div{background:var(--card); border-radius:14px; padding:8px 6px; text-align:center;
+    box-shadow:0 2px 8px rgba(30,50,100,.06)}
+  .hud small{display:block; color:var(--muted); font-size:12px}
+  .hud strong{font-size:22px}
+
+  .prompt{text-align:center; font-weight:700; margin:2px 0 14px; font-size:clamp(15px,2.6vw,18px)}
+  .prompt span{color:var(--bad)}
+  .caption{text-align:center; font-weight:700; margin:0 0 8px; font-size:clamp(15px,2.8vw,18px)}
+
+  /* 도수분포표 */
+  table.ft{border-collapse:collapse; margin:0 auto; width:100%; max-width:520px}
+  table.ft th, table.ft td{border:2px solid var(--ink); padding:6px 8px; text-align:center}
+  table.ft th{background:var(--head); font-size:clamp(14px,2.8vw,17px)}
+  table.ft tfoot td{background:#fafbfe}
+  table.ft td.label{font-weight:700}
+  table.ft tr.row-ans td{background:#eafaf1}
+  .clsline{display:flex; align-items:center; justify-content:center; gap:2px; flex-wrap:wrap}
+  .tilde{font-weight:700; padding:0 2px}
+  .cell{
+    font:inherit; font-weight:700; font-size:clamp(16px,3.6vw,21px);
+    min-width:34px; height:clamp(34px,7vw,40px);
+    border:2px solid transparent; border-radius:9px; background:var(--leaf);
+    color:var(--ink); cursor:pointer; padding:0 6px;
+    transition:transform .1s, background .15s;
+  }
+  .cell.word{font-weight:500; font-size:clamp(14px,3vw,17px); background:transparent}
+  .cell.chk{min-width:40px; font-size:22px; line-height:1; background:#fff; border-color:var(--line)}
+  .num{font-weight:700; font-size:clamp(16px,3.6vw,21px); padding:0 6px}
+  table.ft th.chkhead{width:72px}
+  .cell:hover:not(:disabled){background:#dfe8fb; transform:translateY(-2px)}
+  .cell.wrong{background:#fde3e0; border-color:var(--bad); color:var(--bad); animation:shake .3s}
+  .cell.right-ans{background:#d9f5e6; border-color:var(--good); color:#0d7a43}
+  .cell:disabled{cursor:default}
+  @keyframes shake{25%{transform:translateX(-4px)}75%{transform:translateX(4px)}}
+
+  .msg{min-height:48px; margin-top:14px; text-align:center; font-weight:700; font-size:16px; line-height:1.5}
+  .msg.good{color:var(--good)} .msg.bad{color:var(--bad)}
+
+  .final{font-size:46px; font-weight:800; color:var(--primary-d); margin:4px 0}
+  table.sum{margin:10px auto 18px; border-collapse:collapse; min-width:260px}
+  table.sum td{padding:6px 14px; border-bottom:1px solid var(--line); text-align:left}
+  table.sum td:last-child{text-align:right; font-weight:700}
+  .newrec{color:#b36b00; font-weight:800; margin-bottom:8px}
+</style>
+</head>
+<body>
+<header>
+  <h1>📊 틀린자료 찾기(도수분포표)</h1>
+  <div class="best" id="best">🏆 최고 점수: 기록 없음</div>
+</header>
+
+<main>
+  <!-- 시작 화면 -->
+  <section class="card center" id="startScreen">
+    <h2>게임 방법</h2>
+    <div class="rules">
+      • 도수분포표에서 <b>잘못된 부분</b>을 찾아 <b>☐ 체크 칸</b>(또는 글자)을 <b>클릭</b>하세요.<br>
+      • 오류는 문제마다 <b>딱 하나</b>이고, 아래 네 가지 중 하나예요.<br>
+      &nbsp;&nbsp;① <b>계급의 크기</b>가 다른 계급과 다른 계급 → 그 계급 줄의 <b>체크 칸</b><br>
+      &nbsp;&nbsp;② <b>도수의 총합</b>이 각 도수의 합과 다름 → <b>합계</b> 줄의 <b>체크 칸</b><br>
+      &nbsp;&nbsp;③ <b>이상 ~ 미만</b> 대신 <b>초과</b> 또는 <b>이하</b>가 쓰임 → 그 <b>글자</b> 또는 첫 번째 계급의 <b>체크 칸</b><br>
+      &nbsp;&nbsp;④ 중간에 <b>빠진 계급</b>이 있음(예: 5~10 다음에 15~20) → 빠진 곳 <b>양옆의 계급</b> 중 한 줄의 <b>체크 칸</b><br>
+      &nbsp;&nbsp;(표에서 이상·미만은 첫 번째 계급에만 적혀 있어요. 나머지 계급도 같은 방식이에요.)<br>
+      • 정답 <b>+20점</b>, 오답 <b>-10점</b>, 걸린 시간 <b>1초당 -1점</b><br>
+      • 총 <b>10문제</b>
+    </div>
+    <div><button class="big" id="startBtn">게임 시작</button></div>
+  </section>
+
+  <!-- 게임 화면 -->
+  <section id="gameScreen" class="hidden">
+    <div class="hud">
+      <div><small>문제</small><strong id="hudQ">1 / 10</strong></div>
+    </div>
+    <div class="card">
+      <div class="prompt">도수분포표에서 <span>틀린</span> 부분을 클릭하세요!</div>
+      <div class="caption" id="caption"></div>
+      <div id="tableWrap"></div>
+      <div class="msg" id="msg"></div>
+    </div>
+  </section>
+
+  <!-- 결과 화면 -->
+  <section class="card center hidden" id="resultScreen">
+    <h2>게임 종료!</h2>
+    <div class="newrec hidden" id="newRec">🎉 최고 점수 갱신!</div>
+    <div>최종 점수</div>
+    <div class="final" id="finalScore">0</div>
+    <table class="sum">
+      <tr><td>정답 (+20점)</td><td id="rCorrect"></td></tr>
+      <tr><td>오답 클릭 (-10점)</td><td id="rWrong"></td></tr>
+      <tr><td>소요 시간 (-1점/초)</td><td id="rTime"></td></tr>
+    </table>
+    <button class="big" id="retryBtn">다시 하기</button>
+  </section>
+</main>
+
+<script>
+(function(){
+  const TOTAL = 10;
+  const BEST_KEY = 'freqtable_wrongfind_best';
+  const $ = id => document.getElementById(id);
+
+  const CONTEXTS = [
+    {cap:'학생들의 키',            u:'cm', w:5,  starts:[130,135,140,145,150], max:190},
+    {cap:'학생들의 수학 점수',      u:'점', w:10, starts:[0,10,20,30,40],       max:100},
+    {cap:'학생들의 몸무게',         u:'kg', w:5,  starts:[30,35,40,45],          max:80},
+    {cap:'학생들의 통학 시간',      u:'분', w:10, starts:[0,10,20],              max:80},
+    {cap:'학생들의 윗몸일으키기 횟수', u:'회', w:10, starts:[0,10,20],            max:80},
+    {cap:'학생들의 제기차기 기록',   u:'개', w:5,  starts:[0,5,10],               max:50}
+  ];
+
+  let qIndex, correct, wrong, elapsedMs, qStart, q, locked, types;
+  let memoryBest = null;
+
+  /* ---------- 최고 점수 ---------- */
+  function loadBest(){
+    try{
+      const v = localStorage.getItem(BEST_KEY);
+      if(v !== null && v !== '' && !isNaN(Number(v))) return Number(v);
+    }catch(e){}
+    return memoryBest;
+  }
+  function saveBest(v){
+    memoryBest = v;
+    try{ localStorage.setItem(BEST_KEY, String(v)); }catch(e){}
+  }
+  function showBest(){
+    const b = loadBest();
+    $('best').textContent = '🏆 최고 점수: ' + (b === null ? '기록 없음' : b + '점');
+  }
+
+  /* ---------- 문제 생성 ---------- */
+  const rnd = (a,b) => a + Math.floor(Math.random()*(b-a+1));
+  function shuffle(a){
+    for(let i=a.length-1;i>0;i--){const j=rnd(0,i);[a[i],a[j]]=[a[j],a[i]];}
+    return a;
+  }
+  function makeTypes(){
+    const t = [];
+    const kinds = ['width','total','word','gap'];
+    kinds.forEach(k=>{ for(let i=0;i<2;i++) t.push(k); });
+    t.push(kinds[rnd(0,3)], kinds[rnd(0,3)]);
+    return shuffle(t);
+  }
+
+  function genQuestion(type){
+    for(;;){
+      const ctx = CONTEXTS[rnd(0,CONTEXTS.length-1)];
+      const n = rnd(5,6), w = ctx.w;
+      const widths = new Array(n).fill(w);
+      let oddRow = -1;
+      if(type === 'width'){
+        oddRow = rnd(0,n-1);
+        const c = [w*2, w*3];
+        if(w % 10 === 0) c.push(w/2);
+        widths[oddRow] = c[rnd(0,c.length-1)];
+      }
+      // 빠진 계급(건너뛴 구간)이 있는 문제: 첫 계급 뒤 어딘가에서 한 계급 크기만큼 건너뜀
+      const gapRow = (type === 'gap') ? rnd(1,n-1) : -1;
+      const span = widths.reduce((a,b)=>a+b,0) + (gapRow >= 0 ? w : 0);
+      const starts = ctx.starts.filter(s => s + span <= ctx.max);
+      if(!starts.length) continue;
+      let cur = starts[rnd(0,starts.length-1)];
+      const rows = [];
+      for(let i=0;i<n;i++){
+        if(i === gapRow) cur += w;
+        rows.push({lo:cur, hi:cur+widths[i], freq:rnd(2,12),
+                   loWord:'이상', hiWord:'미만', loBad:false, hiBad:false});
+        cur += widths[i];
+      }
+      const sum = rows.reduce((a,r)=>a+r.freq,0);
+      let shown = sum;
+      const ans = {type};
+      if(type === 'width'){
+        const r = rows[oddRow];
+        ans.row = oddRow;
+        ans.text = `다른 계급의 크기는 ${w}${ctx.u}인데, ${r.lo}${ctx.u} 이상 ${r.hi}${ctx.u} 미만은 ${r.hi-r.lo}${ctx.u}예요.`;
+      }else if(type === 'total'){
+        do{ shown = sum + rnd(-6,6); }while(shown === sum || shown <= 0);
+        ans.text = `각 계급의 도수를 모두 더하면 ${sum}명인데, 합계가 ${shown}명으로 적혀 있어요.`;
+      }else if(type === 'gap'){
+        const a = rows[gapRow-1], b = rows[gapRow];
+        ans.rowA = gapRow-1; ans.rowB = gapRow;
+        ans.text = `${a.hi}${ctx.u}~${b.lo}${ctx.u} 계급이 빠져 있어요. ${a.hi}${ctx.u} 다음에 바로 ${b.lo}${ctx.u}부터 시작하는 계급이 나왔어요.`;
+      }else{
+        const ri = 0, mode = rnd(0,2), r = rows[ri];
+        if(mode === 0 || mode === 2){ r.loWord = '초과'; r.loBad = true; }
+        if(mode === 1 || mode === 2){ r.hiWord = '이하'; r.hiBad = true; }
+        ans.text = '계급은 "이상 ~ 미만"으로 나타내야 하는데 "' + (mode===0?'초과':mode===1?'이하':'초과, 이하') + '"가 쓰였어요.';
+      }
+      return {ctx, rows, shown, sum, ans};
+    }
+  }
+
+  /* ---------- 표 그리기 ---------- */
+  function buildTable(){
+    const {ctx, rows, shown} = q;
+    $('caption').textContent = ctx.cap + '의 도수분포표';
+    const tbl = document.createElement('table');
+    tbl.className = 'ft';
+    const thead = document.createElement('thead');
+    thead.innerHTML = `<tr><th class="chkhead">체크</th><th>계급(${ctx.u})</th><th>도수(명)</th></tr>`;
+    tbl.appendChild(thead);
+
+    const tbody = document.createElement('tbody');
+    rows.forEach((r,ri)=>{
+      const tr = document.createElement('tr');
+      tr.dataset.row = ri;
+      const td1 = document.createElement('td');
+      const line = document.createElement('div'); line.className = 'clsline';
+      line.appendChild(num(r.lo));
+      if(ri === 0) line.appendChild(piece(r.loWord, 'cls', ri, true, r.loBad));
+      const t = document.createElement('span'); t.className = 'tilde'; t.textContent = '~';
+      line.appendChild(t);
+      line.appendChild(num(r.hi));
+      if(ri === 0) line.appendChild(piece(r.hiWord, 'cls', ri, true, r.hiBad));
+      td1.appendChild(line);
+      const td2 = document.createElement('td');
+      td2.appendChild(num(r.freq));
+      const td3 = document.createElement('td');
+      td3.appendChild(check('chk', ri));
+      tr.append(td3, td1, td2);
+      tbody.appendChild(tr);
+    });
+    tbl.appendChild(tbody);
+
+    const tfoot = document.createElement('tfoot');
+    const ftr = document.createElement('tr');
+    const fl = document.createElement('td'); fl.className = 'label'; fl.textContent = '합계';
+    const fv = document.createElement('td');
+    fv.appendChild(num(shown));
+    const fc = document.createElement('td');
+    fc.appendChild(check('total', -1));
+    ftr.append(fc, fl, fv);
+    tfoot.appendChild(ftr);
+    tbl.appendChild(tfoot);
+
+    const wrap = $('tableWrap');
+    wrap.innerHTML = '';
+    wrap.appendChild(tbl);
+
+    function num(text){
+      const s = document.createElement('span');
+      s.className = 'num';
+      s.textContent = text;
+      return s;
+    }
+    function check(kind, ri){
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'cell chk';
+      b.textContent = '☐';
+      b.setAttribute('aria-label', '체크');
+      b.dataset.kind = kind;
+      b.dataset.row = ri;
+      b.dataset.bad = '0';
+      b.addEventListener('click', onPick);
+      return b;
+    }
+    function piece(text, kind, ri, isWord, bad){
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'cell' + (isWord ? ' word' : '');
+      b.textContent = text;
+      b.dataset.kind = kind;
+      b.dataset.row = ri;
+      b.dataset.bad = bad ? '1' : '0';
+      b.addEventListener('click', onPick);
+      return b;
+    }
+  }
+
+  /* ---------- 진행 ---------- */
+  function startGame(){
+    qIndex = 0; correct = 0; wrong = 0; elapsedMs = 0; locked = true;
+    types = makeTypes();
+    $('startScreen').classList.add('hidden');
+    $('resultScreen').classList.add('hidden');
+    $('gameScreen').classList.remove('hidden');
+    nextQuestion();
+  }
+  function nextQuestion(){
+    qIndex++;
+    if(qIndex > TOTAL){ finish(); return; }
+    q = genQuestion(types[qIndex-1]);
+    buildTable();
+    $('msg').textContent = ''; $('msg').className = 'msg';
+    $('hudQ').textContent = qIndex + ' / ' + TOTAL;
+    locked = false;
+    qStart = performance.now();
+  }
+
+  function onPick(e){
+    if(locked) return;
+    const btn = e.currentTarget;
+    const kind = btn.dataset.kind, row = +btn.dataset.row, bad = btn.dataset.bad === '1';
+    const a = q.ans;
+    let isRight = false;
+    if(a.type === 'width') isRight = (kind === 'chk' && row === a.row);
+    else if(a.type === 'total') isRight = (kind === 'total');
+    else if(a.type === 'gap') isRight = (kind === 'chk' && (row === a.rowA || row === a.rowB));
+    else isRight = (kind === 'cls' && bad) || (kind === 'chk' && row === 0);
+
+    if(isRight){
+      elapsedMs += performance.now() - qStart;
+      locked = true;
+      correct++;
+      const mark = (sel) => document.querySelectorAll(sel).forEach(c=>{
+        c.classList.add('right-ans');
+        if(c.classList.contains('chk')) c.textContent = '✔';
+      });
+      const rowOn = rr => {
+        const tr = document.querySelector('#tableWrap tr[data-row="' + rr + '"]');
+        if(tr) tr.classList.add('row-ans');
+      };
+      if(a.type === 'width'){
+        mark('#tableWrap button[data-kind="chk"][data-row="' + a.row + '"]');
+        rowOn(a.row);
+      }else if(a.type === 'gap'){
+        [a.rowA, a.rowB].forEach(rr=>{
+          mark('#tableWrap button[data-kind="chk"][data-row="' + rr + '"]');
+          rowOn(rr);
+        });
+      }else if(a.type === 'word'){
+        mark('#tableWrap button[data-bad="1"]');
+        mark('#tableWrap button[data-kind="chk"][data-row="0"]');
+        rowOn(0);
+      }else{
+        mark('#tableWrap button[data-kind="total"]');
+      }
+      document.querySelectorAll('#tableWrap button').forEach(c => c.disabled = true);
+      $('msg').className = 'msg good';
+      $('msg').textContent = '정답! +20점 ✔  ' + a.text;
+      setTimeout(nextQuestion, 2200);
+    }else{
+      wrong++;
+      btn.classList.add('wrong');
+      if(btn.classList.contains('chk')) btn.textContent = '✘';
+      btn.disabled = true;
+      $('msg').className = 'msg bad';
+      $('msg').textContent = '틀렸어요! -10점 ✘  다시 찾아보세요.';
+    }
+  }
+
+  function finish(){
+    const secs = Math.floor(elapsedMs/1000);
+    const finalScore = correct*20 - wrong*10 - secs;
+    const prev = loadBest();
+    const isNew = prev === null || finalScore > prev;
+    if(isNew) saveBest(finalScore);
+    showBest();
+    $('gameScreen').classList.add('hidden');
+    $('resultScreen').classList.remove('hidden');
+    $('finalScore').textContent = finalScore + '점';
+    $('rCorrect').textContent = correct + '문제 (+' + correct*20 + ')';
+    $('rWrong').textContent = wrong + '번 (-' + wrong*10 + ')';
+    $('rTime').textContent = secs + '초 (-' + secs + ')';
+    $('newRec').classList.toggle('hidden', !isNew);
+  }
+
+  /* ---------- 시작 ---------- */
+  $('startBtn').addEventListener('click', startGame);
+  $('retryBtn').addEventListener('click', startGame);
+  showBest();
+})();
+</script>
+</body>
+</html>
